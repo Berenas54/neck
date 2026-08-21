@@ -10,7 +10,13 @@
     "api/debug.ts": {
       "maxDuration": 15
     },
-    "api/auth/[...path].ts": {
+    "api/health.ts": {
+      "maxDuration": 10
+    },
+    "api/auth/session.ts": {
+      "maxDuration": 15
+    },
+    "api/auth/register.ts": {
       "maxDuration": 15
     }
   },
