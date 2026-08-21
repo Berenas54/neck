@@ -20,21 +20,38 @@ import { handleTelegramWebhook } from './_server/routes/telegram'
  *
  * Vercel на бесплатном тарифе ограничивает число serverless-функций, поэтому
  * все маршруты обслуживает одна функция с простым роутером внутри.
+ *
+ * Путь приходит по-разному: `/api/auth/session`, `/auth/session`
+ * или массив `req.query.path`. Нельзя слепо отрезать первый сегмент.
  */
-function buildContext(req: VercelRequest, res: VercelResponse): RouteContext {
-  const url = new URL(req.url ?? '/', 'http://localhost')
-  const segments = url.pathname
-    .split('/')
-    .filter(Boolean)
-    // Первый сегмент — всегда «api».
-    .slice(1)
+function pathSegments(req: VercelRequest): { segments: string[]; query: URLSearchParams } {
+  const rawUrl = req.url ?? '/'
+  const url = new URL(rawUrl, 'http://localhost')
+  const fromPath = url.pathname.split('/').filter(Boolean)
+  const withoutApi = fromPath[0] === 'api' ? fromPath.slice(1) : fromPath
 
+  const queryPath = req.query.path
+  const fromCatchAll = Array.isArray(queryPath)
+    ? queryPath
+    : typeof queryPath === 'string'
+      ? queryPath.split('/')
+      : []
+
+  const segments = (withoutApi.length > 0 ? withoutApi : fromCatchAll)
+    .map((item) => String(item).trim())
+    .filter(Boolean)
+
+  return { segments, query: url.searchParams }
+}
+
+function buildContext(req: VercelRequest, res: VercelResponse): RouteContext {
+  const { segments, query } = pathSegments(req)
   return {
     req,
     res,
     segments,
     method: (req.method ?? 'GET').toUpperCase(),
-    query: url.searchParams,
+    query,
   }
 }
 

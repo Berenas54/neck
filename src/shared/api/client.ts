@@ -16,7 +16,13 @@ const devTelegramId = import.meta.env.VITE_DEV_TELEGRAM_ID ?? ''
 
 function authHeaders(): Record<string, string> {
   const initData = getInitData()
-  if (initData) return { Authorization: `tma ${initData}` }
+  if (initData) {
+    // Authorization иногда режется прокси; дублируем в отдельный заголовок.
+    return {
+      Authorization: `tma ${initData}`,
+      'X-Telegram-Init-Data': initData,
+    }
+  }
   // Локальная разработка в обычном браузере.
   if (devAuthEnabled && devTelegramId) return { 'X-Dev-Telegram-Id': devTelegramId }
   return {}

@@ -27,7 +27,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
             insideTelegram
               ? session.error instanceof Error
                 ? session.error.message
-                : 'Попробуйте перезапустить приложение.'
+                : 'Попробуйте перезапустить приложение. Если не поможет — проверьте TELEGRAM_BOT_TOKEN и DATABASE_URL на Vercel.'
               : 'Запись работает внутри бота: нажмите кнопку «Записаться» в чате с ботом.'
           }
           action={
