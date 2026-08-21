@@ -1,4 +1,4 @@
-import { getInitData } from '../lib/telegram'
+import { encodeInitData, getInitData } from '../lib/telegram'
 
 export class ApiError extends Error {
   code: string
@@ -17,8 +17,7 @@ const devTelegramId = import.meta.env.VITE_DEV_TELEGRAM_ID ?? ''
 function authHeaders(): Record<string, string> {
   const initData = getInitData()
   if (initData) {
-    // Не кладём initData в Authorization: спецсимволы там портятся и ломают HMAC.
-    return { 'X-Telegram-Init-Data': encodeURIComponent(initData) }
+    return { 'X-Telegram-Init-Data': encodeInitData(initData) }
   }
   if (devAuthEnabled && devTelegramId) return { 'X-Dev-Telegram-Id': devTelegramId }
   return {}
@@ -74,7 +73,7 @@ async function request<T>(
   let body = options.body
   if (initData && method !== 'GET' && method !== 'HEAD') {
     const base = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
-    body = { ...base, initData }
+    body = { ...base, initData, initDataB64: encodeInitData(initData) }
   }
 
   let response: Response

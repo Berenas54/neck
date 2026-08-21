@@ -51,6 +51,14 @@ export function getInitData(): string | null {
   return app && app.initData.length > 0 ? app.initData : null
 }
 
+/** Base64 без порчи `&` и `%` в заголовках и JSON. */
+export function encodeInitData(initData: string): string {
+  const bytes = new TextEncoder().encode(initData)
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary)
+}
+
 /** Приложение белое всегда: тему Telegram намеренно игнорируем. */
 export function initTelegram(): void {
   const app = getWebApp()
