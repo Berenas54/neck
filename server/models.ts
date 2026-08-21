@@ -15,4 +15,4 @@ export type {
   UserModel as User,
   WorkDayModel as WorkDay,
   WorkTemplateModel as WorkTemplate,
-} from '../../src/generated/prisma/models'
+} from '../src/generated/prisma/models'

@@ -1,4 +1,4 @@
-import type { CatalogResponse, MastersForServicesResponse } from '../../../lib/api-types'
+import type { CatalogResponse, MastersForServicesResponse } from '../../lib/api-types'
 import { resolveAuth } from '../auth'
 import { loadMasterCandidates } from '../availability'
 import { queryList, requireMethod, type RouteContext } from '../http'

@@ -24,6 +24,6 @@
       "@config/*": ["./config/*"]
     }
   },
-  "include": ["src", "api", "lib", "config", "prisma", "scripts", "vite.config.ts", "prisma.config.ts"],
+  "include": ["src", "api", "server", "lib", "config", "prisma", "scripts", "vite.config.ts", "prisma.config.ts"],
   "exclude": ["node_modules", "dist", "src/generated"]
 }

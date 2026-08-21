@@ -1,4 +1,4 @@
-import { formatAppointmentMoment, formatDuration, formatMoney } from '../../lib/format'
+import { formatAppointmentMoment, formatDuration, formatMoney } from '../lib/format'
 import { sendMessageSafe } from './bot'
 import { env } from './env'
 import type { Appointment, AppointmentService, Master, SalonSettings, User } from './models'

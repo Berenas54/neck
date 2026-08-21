@@ -1,5 +1,5 @@
-import type { Interval } from '../../lib/slots'
-import { computeDaySlots } from '../../lib/slots'
+import type { Interval } from '../lib/slots'
+import { computeDaySlots } from '../lib/slots'
 import {
   addDaysToDateKey,
   dbDateToKey,
@@ -7,7 +7,7 @@ import {
   salonTodayKey,
   toSalonMoment,
   weekdayOfDateKey,
-} from '../../lib/time'
+} from '../lib/time'
 import { badRequest, conflict, notFound } from './http'
 import type { SalonSettings } from './models'
 import { prisma } from './prisma'

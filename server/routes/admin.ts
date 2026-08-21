@@ -6,7 +6,7 @@ import type {
   ScheduleDayDto,
   ScheduleResponse,
   StatsResponse,
-} from '../../../lib/api-types'
+} from '../../lib/api-types'
 import {
   addDaysToDateKey,
   dateKeyToDbDate,
@@ -18,7 +18,7 @@ import {
   toDateKey,
   toSalonMoment,
   weekdayOfDateKey,
-} from '../../../lib/time'
+} from '../../lib/time'
 import { requireAdmin, resolveAuth } from '../auth'
 import {
   badRequest,

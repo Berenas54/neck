@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { notFound, sendError, sendJson, type RouteContext } from './_server/http'
-import { handleAdmin } from './_server/routes/admin'
-import { handleAuth } from './_server/routes/auth'
+import { notFound, sendError, sendJson, type RouteContext } from '../server/http'
+import { handleAdmin } from '../server/routes/admin'
+import { handleAuth } from '../server/routes/auth'
 import {
   handleCancelAppointment,
   handleCreateAppointments,
@@ -9,36 +9,34 @@ import {
   handleMonthAvailability,
   handleMyAppointments,
   handleRescheduleAppointment,
-} from './_server/routes/booking'
-import { handleCatalog, handleMastersForServices } from './_server/routes/catalog'
-import { handleCron } from './_server/routes/cron'
-import { handleManage } from './_server/routes/manage'
-import { handleTelegramWebhook } from './_server/routes/telegram'
+} from '../server/routes/booking'
+import { handleCatalog, handleMastersForServices } from '../server/routes/catalog'
+import { handleCron } from '../server/routes/cron'
+import { handleManage } from '../server/routes/manage'
+import { handleTelegramWebhook } from '../server/routes/telegram'
 
 /**
- * Единая точка входа для всего API.
- *
- * Vercel на бесплатном тарифе ограничивает число serverless-функций, поэтому
- * все маршруты обслуживает одна функция с простым роутером внутри.
- *
- * Путь приходит по-разному: `/api/auth/session`, `/auth/session`
- * или массив `req.query.path`. Нельзя слепо отрезать первый сегмент.
+ * Единственная serverless-функция. Все /api/* сюда реврайтятся (см. vercel.json),
+ * потому что Vite-проект на Vercel часто не подхватывает api/[...path].ts.
  */
 function pathSegments(req: VercelRequest): { segments: string[]; query: URLSearchParams } {
   const rawUrl = req.url ?? '/'
   const url = new URL(rawUrl, 'http://localhost')
+
+  const routeParam = req.query.route
+  const fromRewrite = Array.isArray(routeParam)
+    ? routeParam.join('/')
+    : typeof routeParam === 'string'
+      ? routeParam
+      : ''
+
   const fromPath = url.pathname.split('/').filter(Boolean)
   const withoutApi = fromPath[0] === 'api' ? fromPath.slice(1) : fromPath
 
-  const queryPath = req.query.path
-  const fromCatchAll = Array.isArray(queryPath)
-    ? queryPath
-    : typeof queryPath === 'string'
-      ? queryPath.split('/')
-      : []
-
-  const segments = (withoutApi.length > 0 ? withoutApi : fromCatchAll)
-    .map((item) => String(item).trim())
+  const source = fromRewrite || withoutApi.join('/')
+  const segments = source
+    .split('/')
+    .map((item) => item.trim())
     .filter(Boolean)
 
   return { segments, query: url.searchParams }

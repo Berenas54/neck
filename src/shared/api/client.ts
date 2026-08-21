@@ -41,19 +41,52 @@ function buildUrl(path: string, params?: QueryParams): string {
   return url.toString()
 }
 
+function readApiError(status: number, payload: unknown, text: string): { code: string; message: string } {
+  if (payload && typeof payload === 'object') {
+    const data = payload as Record<string, unknown>
+    if (typeof data.message === 'string' && data.message.trim()) {
+      return {
+        code: typeof data.error === 'string' ? data.error : 'error',
+        message: data.message,
+      }
+    }
+    if (data.error && typeof data.error === 'object') {
+      const nested = data.error as Record<string, unknown>
+      if (typeof nested.message === 'string' && nested.message.trim()) {
+        return { code: String(nested.code ?? 'error'), message: nested.message }
+      }
+    }
+    if (typeof data.error === 'string') {
+      return { code: data.error, message: data.error }
+    }
+  }
+  if (text.trim().startsWith('<')) {
+    return {
+      code: 'html_response',
+      message: `Сервер вернул страницу вместо API (код ${status}). Функция /api не поднялась — нужен новый деплой.`,
+    }
+  }
+  return { code: 'unknown_error', message: `Не удалось выполнить запрос (код ${status}).` }
+}
+
 async function request<T>(
   method: string,
   path: string,
   options: { params?: QueryParams; body?: unknown } = {},
 ): Promise<T> {
-  const response = await fetch(buildUrl(path, options.params), {
-    method,
-    headers: {
-      ...authHeaders(),
-      ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  })
+  let response: Response
+  try {
+    response = await fetch(buildUrl(path, options.params), {
+      method,
+      headers: {
+        ...authHeaders(),
+        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    })
+  } catch {
+    throw new ApiError(0, 'network_error', 'Нет связи с сервером. Проверьте интернет и адрес Vercel.')
+  }
 
   const text = await response.text()
   let payload: unknown = null
@@ -66,12 +99,8 @@ async function request<T>(
   }
 
   if (!response.ok) {
-    const data = payload as { error?: string; message?: string } | null
-    throw new ApiError(
-      response.status,
-      data?.error ?? 'unknown_error',
-      data?.message ?? 'Не удалось выполнить запрос. Попробуйте ещё раз.',
-    )
+    const parsed = readApiError(response.status, payload, text)
+    throw new ApiError(response.status, parsed.code, parsed.message)
   }
 
   return payload as T

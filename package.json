@@ -14,7 +14,8 @@
     "prisma:studio": "prisma studio",
     "seed": "tsx prisma/seed.ts",
     "sync:services": "tsx prisma/seed.ts --only-catalog",
-    "bot:setup": "tsx scripts/setup-bot.ts"
+    "bot:setup": "tsx scripts/setup-bot.ts",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.9.1",
