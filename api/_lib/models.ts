@@ -1,18 +1,17 @@
 /**
- * Prisma 7 генерирует типы моделей с суффиксом Model (UserModel, MasterModel...).
- * Здесь собраны короткие алиасы, чтобы серверный код читался проще.
+ * Модели Prisma. Классический клиент отдаёт имена без суффикса Model.
  */
 export type {
-  AppointmentModel as Appointment,
-  AppointmentServiceModel as AppointmentService,
-  BreakModel as Break,
-  CategoryModel as Category,
-  MasterModel as Master,
-  MasterServiceModel as MasterService,
-  NotificationLogModel as NotificationLog,
-  SalonSettingsModel as SalonSettings,
-  ServiceModel as Service,
-  UserModel as User,
-  WorkDayModel as WorkDay,
-  WorkTemplateModel as WorkTemplate,
-} from './generated/prisma/models'
+  Appointment,
+  AppointmentService,
+  Break,
+  Category,
+  Master,
+  MasterService,
+  NotificationLog,
+  SalonSettings,
+  Service,
+  User,
+  WorkDay,
+  WorkTemplate,
+} from '@prisma/client'

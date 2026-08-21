@@ -1,6 +1,5 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../api/_lib/generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {

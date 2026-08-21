@@ -5,15 +5,17 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 30,
-      "includeFiles": "{api/_lib/**,node_modules/@prisma/client/runtime/**}"
+      "includeFiles": "node_modules/.prisma/client/**"
     },
     "api/debug.ts": {
-      "maxDuration": 30,
-      "includeFiles": "{api/_lib/**,node_modules/@prisma/client/runtime/**}"
+      "maxDuration": 15
+    },
+    "api/health.ts": {
+      "maxDuration": 10
     }
   },
   "rewrites": [
-    { "source": "/api/:path*", "destination": "/api?route=:path*" },
+    { "source": "/api/((?!health$|debug$).+)", "destination": "/api?route=$1" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }

@@ -1,15 +1,15 @@
 import { PrismaNeon } from '@prisma/adapter-neon'
 import { neonConfig } from '@neondatabase/serverless'
-import { WebSocket } from 'ws'
-import { PrismaClient } from './generated/prisma/client'
+import { PrismaClient } from '@prisma/client'
+import ws from 'ws'
 import { env } from './env'
 
-// Vercel Node не всегда даёт глобальный WebSocket — Neon без него не подключается.
-neonConfig.webSocketConstructor = WebSocket
+// Vercel/Node ESM: пакет `ws` подключаем целиком, не named-export.
+neonConfig.webSocketConstructor = ws as unknown as typeof WebSocket
 
 /**
- * Neon HTTP/WebSocket-адаптер: обычный `pg` по TCP с Vercel serverless часто
- * падает (нет стабильного сокета). Этот адаптер рассчитан на Vercel.
+ * Neon WebSocket-адаптер. Нужен из-за интерактивных транзакций Prisma.
+ * Обычный `pg` по TCP с serverless Vercel часто падает.
  */
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient }
 
@@ -28,7 +28,6 @@ function getClient(): PrismaClient {
   return globalForPrisma.prisma
 }
 
-/** Ленивый клиент: ошибка подключения уходит в JSON ответа, а не валит импорт функции. */
 export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
   get(_target, property, receiver) {
     const client = getClient()
