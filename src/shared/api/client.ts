@@ -61,7 +61,13 @@ function readApiError(status: number, payload: unknown, text: string): { code: s
       message: `Сервер вернул страницу вместо API (код ${status}). Функция /api не поднялась — нужен новый деплой.`,
     }
   }
-  return { code: 'unknown_error', message: `Не удалось выполнить запрос (код ${status}).` }
+  const snippet = text.replace(/\s+/g, ' ').trim().slice(0, 180)
+  return {
+    code: 'unknown_error',
+    message: snippet
+      ? `Не удалось выполнить запрос (код ${status}): ${snippet}`
+      : `Не удалось выполнить запрос (код ${status}).`,
+  }
 }
 
 async function request<T>(

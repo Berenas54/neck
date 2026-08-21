@@ -67,7 +67,7 @@ export function useLinkMaster() {
 export function useCatalog() {
   return useQuery({
     queryKey: queryKeys.catalog,
-    queryFn: () => api.get<CatalogResponse>('catalog'),
+    queryFn: () => api.post<CatalogResponse>('catalog'),
     staleTime: 5 * 60 * 1000,
   })
 }
