@@ -118,6 +118,28 @@ async function upsertMasterServices(
   ])
 }
 
+async function deleteMaster(id: string): Promise<void> {
+  const master = await prisma.master.findUnique({ where: { id } })
+  if (!master) throw notFound('Мастер не найден')
+
+  await prisma.$transaction(async (tx) => {
+    if (master.userId) {
+      await tx.user.update({ where: { id: master.userId }, data: { role: 'USER' } })
+    }
+    const appointments = await tx.appointment.findMany({
+      where: { masterId: id },
+      select: { id: true },
+    })
+    const appointmentIds = appointments.map((item) => item.id)
+    if (appointmentIds.length > 0) {
+      await tx.notificationLog.deleteMany({ where: { appointmentId: { in: appointmentIds } } })
+      await tx.appointmentService.deleteMany({ where: { appointmentId: { in: appointmentIds } } })
+      await tx.appointment.deleteMany({ where: { masterId: id } })
+    }
+    await tx.master.delete({ where: { id } })
+  })
+}
+
 async function handleMasters(ctx: RouteContext, segments: string[]): Promise<unknown> {
   const [id, action] = segments
 
@@ -175,6 +197,12 @@ async function handleMasters(ctx: RouteContext, segments: string[]): Promise<unk
     return listMasters()
   }
 
+  if (action === 'delete') {
+    requireMethod(ctx, 'POST', 'DELETE')
+    await deleteMaster(id)
+    return listMasters()
+  }
+
   if (!action) {
     if (ctx.method === 'PATCH' || ctx.method === 'PUT') {
       const parsed = masterSchema.partial().safeParse(readBody(ctx))
@@ -198,8 +226,7 @@ async function handleMasters(ctx: RouteContext, segments: string[]): Promise<unk
       return listMasters()
     }
     if (ctx.method === 'DELETE') {
-      // Мастера не удаляем физически — иначе потеряется история и статистика.
-      await prisma.master.update({ where: { id }, data: { isActive: false } })
+      await deleteMaster(id)
       return listMasters()
     }
     requireMethod(ctx, 'PATCH', 'PUT', 'DELETE')

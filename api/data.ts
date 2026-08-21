@@ -995,6 +995,25 @@ async function listMastersAdmin(sql: Sql) {
   }
 }
 
+async function deleteMasterRow(sql: Sql, masterId: string): Promise<void> {
+  const masters = (await sql`SELECT id, "userId" FROM "Master" WHERE id = ${masterId}`) as Array<{
+    id: string
+    userId: string | null
+  }>
+  if (!masters[0]) abort('Мастер не найден', 404)
+  if (masters[0].userId) {
+    await sql`UPDATE "User" SET role = 'USER', "updatedAt" = NOW() WHERE id = ${masters[0].userId}`
+  }
+  await sql`DELETE FROM "NotificationLog" WHERE "appointmentId" IN (SELECT id FROM "Appointment" WHERE "masterId" = ${masterId})`
+  await sql`DELETE FROM "AppointmentService" WHERE "appointmentId" IN (SELECT id FROM "Appointment" WHERE "masterId" = ${masterId})`
+  await sql`DELETE FROM "Appointment" WHERE "masterId" = ${masterId}`
+  await sql`DELETE FROM "MasterService" WHERE "masterId" = ${masterId}`
+  await sql`DELETE FROM "WorkTemplate" WHERE "masterId" = ${masterId}`
+  await sql`DELETE FROM "WorkDay" WHERE "masterId" = ${masterId}`
+  await sql`DELETE FROM "Break" WHERE "masterId" = ${masterId}`
+  await sql`DELETE FROM "Master" WHERE id = ${masterId}`
+}
+
 async function saveMasterServices(
   sql: Sql,
   masterId: string,
@@ -1419,6 +1438,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         await sql`UPDATE "User" SET role = 'USER', "updatedAt" = NOW() WHERE id = ${masters[0].userId}`
       }
       await sql`UPDATE "Master" SET "userId" = NULL, "updatedAt" = NOW() WHERE id = ${c}`
+      json(res, 200, await listMastersAdmin(sql))
+      return
+    }
+
+    if (a === 'admin' && b === 'masters' && c && (d === 'delete' || method === 'DELETE')) {
+      requireAdmin(user)
+      await deleteMasterRow(sql, c)
       json(res, 200, await listMastersAdmin(sql))
       return
     }

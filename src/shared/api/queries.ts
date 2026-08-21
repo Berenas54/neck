@@ -315,6 +315,18 @@ export function useUnlinkMaster() {
   })
 }
 
+export function useDeleteMaster() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (masterId: string) => api.post<AdminMastersResponse>(`admin/masters/${masterId}/delete`),
+    onSuccess: () => {
+      client.invalidateQueries({ queryKey: queryKeys.adminMasters })
+      client.invalidateQueries({ queryKey: queryKeys.catalog })
+      client.invalidateQueries({ queryKey: ['admin', 'schedule'] })
+    },
+  })
+}
+
 export function useSchedule(masterId: string | null, month: string) {
   return useQuery({
     queryKey: queryKeys.schedule(masterId ?? '', month),

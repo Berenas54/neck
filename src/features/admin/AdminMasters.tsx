@@ -4,11 +4,13 @@ import { formatDuration, formatMoney } from '../../../lib/format'
 import {
   useAdminMasters,
   useCatalog,
+  useDeleteMaster,
   useMasterLinkCode,
   useSaveMaster,
   useSession,
   useUnlinkMaster,
 } from '../../shared/api/queries'
+import { hapticNotify } from '../../shared/lib/telegram'
 import { Avatar } from '../../shared/ui/Avatar'
 import { BottomSheet } from '../../shared/ui/BottomSheet'
 import { Button } from '../../shared/ui/Button'
@@ -67,6 +69,7 @@ export function AdminMasters() {
   const masters = useAdminMasters()
   const catalog = useCatalog()
   const saveMaster = useSaveMaster()
+  const deleteMaster = useDeleteMaster()
   const linkCode = useMasterLinkCode()
   const unlink = useUnlinkMaster()
 
@@ -101,15 +104,44 @@ export function AdminMasters() {
           }
         }),
       },
-      { onSuccess: () => setDraft(null) },
+      {
+        onSuccess: () => {
+          hapticNotify('success')
+          setDraft(null)
+        },
+        onError: () => hapticNotify('error'),
+      },
     )
+  }
+
+  const confirmDelete = (masterId: string, name: string) => {
+    if (
+      !window.confirm(
+        `Удалить мастера «${name}»? Его расписание и записи тоже будут удалены.`,
+      )
+    ) {
+      return
+    }
+    deleteMaster.mutate(masterId, {
+      onSuccess: () => {
+        hapticNotify('success')
+        if (draft?.id === masterId) setDraft(null)
+      },
+      onError: () => hapticNotify('error'),
+    })
+  }
+
+  const openDraft = (next: Draft) => {
+    saveMaster.reset()
+    deleteMaster.reset()
+    setDraft(next)
   }
 
   if (masters.isPending) return <Loader />
 
   return (
     <div className="space-y-3">
-      <Button fullWidth variant="secondary" onClick={() => setDraft(emptyDraft())}>
+      <Button fullWidth variant="secondary" onClick={() => openDraft(emptyDraft())}>
         Добавить мастера
       </Button>
 
@@ -152,7 +184,7 @@ export function AdminMasters() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="secondary" onClick={() => setDraft(toDraft(master))}>
+            <Button size="sm" variant="secondary" onClick={() => openDraft(toDraft(master))}>
               Изменить
             </Button>
             <Button
@@ -177,6 +209,14 @@ export function AdminMasters() {
                 Отвязать
               </Button>
             ) : null}
+            <Button
+              size="sm"
+              variant="danger"
+              loading={deleteMaster.isPending && deleteMaster.variables === master.id}
+              onClick={() => confirmDelete(master.id, master.name)}
+            >
+              Удалить
+            </Button>
           </div>
         </Card>
       ))}
@@ -187,14 +227,26 @@ export function AdminMasters() {
           title={draft.id ? 'Мастер' : 'Новый мастер'}
           onClose={() => setDraft(null)}
           footer={
-            <Button
-              fullWidth
-              loading={saveMaster.isPending}
-              disabled={draft.name.trim().length < 2 || draft.specialization.trim().length < 2}
-              onClick={submit}
-            >
-              Сохранить
-            </Button>
+            <div className="space-y-2">
+              <Button
+                fullWidth
+                loading={saveMaster.isPending}
+                disabled={draft.name.trim().length < 2 || draft.specialization.trim().length < 2}
+                onClick={submit}
+              >
+                Сохранить
+              </Button>
+              {draft.id ? (
+                <Button
+                  fullWidth
+                  variant="danger"
+                  loading={deleteMaster.isPending}
+                  onClick={() => confirmDelete(draft.id!, draft.name || 'мастера')}
+                >
+                  Удалить мастера
+                </Button>
+              ) : null}
+            </div>
           }
         >
           <div className="space-y-4 pb-3">
@@ -329,6 +381,15 @@ export function AdminMasters() {
                   saveMaster.error instanceof Error
                     ? saveMaster.error.message
                     : 'Не удалось сохранить мастера'
+                }
+              />
+            ) : null}
+            {deleteMaster.isError ? (
+              <ErrorBanner
+                message={
+                  deleteMaster.error instanceof Error
+                    ? deleteMaster.error.message
+                    : 'Не удалось удалить мастера'
                 }
               />
             ) : null}
