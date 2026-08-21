@@ -10,12 +10,12 @@
     "api/debug.ts": {
       "maxDuration": 15
     },
-    "api/health.ts": {
-      "maxDuration": 10
+    "api/auth/[...path].ts": {
+      "maxDuration": 15
     }
   },
   "rewrites": [
-    { "source": "/api/((?!health$|debug$).+)", "destination": "/api?route=$1" },
+    { "source": "/api/((?!health$|debug$|auth).+)", "destination": "/api?route=$1" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
