@@ -53,8 +53,14 @@ export function sendError(res: VercelResponse, error: unknown): void {
     return
   }
   console.error('Необработанная ошибка API:', error)
+  const err = error as { message?: string; cause?: unknown }
+  const cause =
+    err.cause instanceof Error ? err.cause.message : typeof err.cause === 'string' ? err.cause : undefined
   const message = error instanceof Error ? error.message : 'Внутренняя ошибка сервера'
-  sendJson(res, 500, { error: 'internal_error', message })
+  sendJson(res, 500, {
+    error: 'internal_error',
+    message: cause ? `${message}: ${cause}` : message,
+  })
 }
 
 export function requireMethod(ctx: RouteContext, ...allowed: string[]): void {

@@ -5,7 +5,11 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 30,
-      "includeFiles": "src/generated/prisma/**"
+      "includeFiles": "{src/generated/prisma/**,node_modules/@prisma/client/runtime/**}"
+    },
+    "api/debug.ts": {
+      "maxDuration": 30,
+      "includeFiles": "{src/generated/prisma/**,node_modules/@prisma/client/runtime/**}"
     }
   },
   "rewrites": [
