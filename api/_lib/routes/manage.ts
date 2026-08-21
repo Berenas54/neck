@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import type { ManageAppointmentsResponse } from '../../lib/api-types'
-import { normalizePhone } from '../../lib/format'
-import { addDaysToDateKey, salonDayStartUtc, salonTodayKey } from '../../lib/time'
+import type { ManageAppointmentsResponse } from '../../../lib/api-types'
+import { normalizePhone } from '../../../lib/format'
+import { addDaysToDateKey, salonDayStartUtc, salonTodayKey } from '../../../lib/time'
 import { requireManager, resolveAuth } from '../auth'
 import { loadMasterCandidates, type MasterCandidate } from '../availability'
 import {

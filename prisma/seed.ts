@@ -1,7 +1,7 @@
 import 'dotenv/config'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { categories, services } from '../config/services'
-import { PrismaClient } from '../src/generated/prisma/client'
+import { PrismaClient } from '../api/_lib/generated/prisma/client'
 
 const connectionString = process.env.DATABASE_URL
 if (!connectionString) {

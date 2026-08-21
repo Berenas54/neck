@@ -1,4 +1,4 @@
-import type { AppointmentDto } from '../lib/api-types'
+import type { AppointmentDto } from '../../lib/api-types'
 import type { Appointment, AppointmentService, Master, SalonSettings, User } from './models'
 
 export type AppointmentWithRelations = Appointment & {

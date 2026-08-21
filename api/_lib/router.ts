@@ -14,6 +14,7 @@ import { handleCatalog, handleMastersForServices } from './routes/catalog'
 import { handleCron } from './routes/cron'
 import { handleManage } from './routes/manage'
 import { handleTelegramWebhook } from './routes/telegram'
+import { prisma } from './prisma'
 
 function pathSegments(req: VercelRequest): { segments: string[]; query: URLSearchParams } {
   const rawUrl = req.url ?? '/'
@@ -80,11 +81,9 @@ async function route(ctx: RouteContext): Promise<unknown> {
       return handleCron(ctx, ctx.segments.slice(1))
     case 'health':
       return { ok: true, time: new Date().toISOString() }
-    case 'debug': {
-      const { prisma } = await import('./prisma')
+    case 'debug':
       await prisma.$queryRaw`SELECT 1`
       return { ok: true, db: true }
-    }
     default:
       throw notFound(`Маршрут /api/${ctx.segments.join('/')} не найден`)
   }

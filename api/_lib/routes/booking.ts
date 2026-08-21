@@ -4,8 +4,8 @@ import type {
   CreateAppointmentsRequest,
   DaySlotsResponse,
   MonthAvailabilityResponse,
-} from '../../lib/api-types'
-import { overlaps } from '../../lib/slots'
+} from '../../../lib/api-types'
+import { overlaps } from '../../../lib/slots'
 import {
   addDaysToDateKey,
   daysInMonth,
@@ -13,7 +13,7 @@ import {
   salonMomentToUtc,
   toDateKey,
   toSalonMoment,
-} from '../../lib/time'
+} from '../../../lib/time'
 import { requireUser, resolveAuth, type AuthContext } from '../auth'
 import {
   bookingRange,

@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import type { SessionResponse } from '../../lib/api-types'
-import { isValidPhone, normalizePhone } from '../../lib/format'
+import type { SessionResponse } from '../../../lib/api-types'
+import { isValidPhone, normalizePhone } from '../../../lib/format'
 import { resolveAuth, resolveMasterProfile, type AuthContext } from '../auth'
 import { env, isAdminTelegramId } from '../env'
 import type { SalonSettings } from '../models'

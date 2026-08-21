@@ -1,7 +1,7 @@
 import { PrismaNeon } from '@prisma/adapter-neon'
 import { neonConfig } from '@neondatabase/serverless'
 import { WebSocket } from 'ws'
-import { PrismaClient } from '../src/generated/prisma/client'
+import { PrismaClient } from './generated/prisma/client'
 import { env } from './env'
 
 // Vercel Node не всегда даёт глобальный WebSocket — Neon без него не подключается.
