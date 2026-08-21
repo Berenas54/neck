@@ -21,10 +21,13 @@
     },
     "api/catalog.ts": {
       "maxDuration": 15
+    },
+    "api/botinfo.ts": {
+      "maxDuration": 10
     }
   },
   "rewrites": [
-    { "source": "/api/((?!health$|debug$|auth|catalog).+)", "destination": "/api?route=$1" },
+    { "source": "/api/((?!health$|debug$|auth|catalog|botinfo).+)", "destination": "/api?route=$1" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }

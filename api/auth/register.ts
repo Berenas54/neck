@@ -1,4 +1,4 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHmac, createPublicKey, randomUUID, timingSafeEqual, verify } from 'node:crypto'
 import { neon } from '@neondatabase/serverless'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 
@@ -77,6 +77,35 @@ function hmacOk(initData: string, token: string): boolean {
   }
 }
 
+function ed25519Ok(initData: string, botId: string): boolean {
+  try {
+    const params = new URLSearchParams(initData)
+    const signature = params.get('signature')
+    if (!signature || !botId) return false
+    const pairs: string[] = []
+    params.forEach((value, key) => {
+      if (key === 'hash' || key === 'signature') return
+      pairs.push(`${key}=${value}`)
+    })
+    pairs.sort()
+    const payload = Buffer.from(`${botId}:WebAppData\n${pairs.join('\n')}`)
+    const normalized = signature.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4)
+    const sig = Buffer.from(padded, 'base64')
+    const key = createPublicKey({
+      key: Buffer.concat([
+        Buffer.from('302a300506032b6570032100', 'hex'),
+        Buffer.from('e7bf03a2fa4602af4580703d88dda5bb59f32ed8b02a56c187fe7d34caed242d', 'hex'),
+      ]),
+      format: 'der',
+      type: 'spki',
+    })
+    return verify(null, payload, key, sig)
+  } catch {
+    return false
+  }
+}
+
 function resolveTelegram(req: VercelRequest): {
   id: string
   firstName: string
@@ -90,7 +119,13 @@ function resolveTelegram(req: VercelRequest): {
     error.status = 401
     throw error
   }
-  if (!token || !hmacOk(initData, token)) {
+  if (!token) {
+    const error = new Error('На сервере не задан TELEGRAM_BOT_TOKEN') as Error & { status: number }
+    error.status = 401
+    throw error
+  }
+  const botId = token.includes(':') ? token.slice(0, token.indexOf(':')) : ''
+  if (!hmacOk(initData, token) && !ed25519Ok(initData, botId)) {
     const error = new Error('Подпись Telegram не совпадает') as Error & { status: number }
     error.status = 401
     throw error
