@@ -75,7 +75,7 @@ export function useCatalog() {
 export function useMastersForServices(serviceIds: string[], enabled = true) {
   return useQuery({
     queryKey: queryKeys.masters(serviceIds),
-    queryFn: () => api.get<MastersForServicesResponse>('masters', { serviceIds }),
+    queryFn: () => api.post<MastersForServicesResponse>('masters', { serviceIds }),
     enabled: enabled && serviceIds.length > 0,
   })
 }
@@ -92,7 +92,7 @@ export function useDaySlots(
   return useQuery({
     queryKey: queryKeys.slots(serviceIds, masterId, dateKey ?? '', options.excludeAppointmentId),
     queryFn: () =>
-      api.get<DaySlotsResponse>('slots', {
+      api.post<DaySlotsResponse>('slots', {
         serviceIds,
         masterId,
         date: dateKey,
@@ -111,7 +111,7 @@ export function useMonthAvailability(
   return useQuery({
     queryKey: queryKeys.month(serviceIds, masterId, month, options.excludeAppointmentId),
     queryFn: () =>
-      api.get<MonthAvailabilityResponse>('slots/month', {
+      api.post<MonthAvailabilityResponse>('slots/month', {
         serviceIds,
         masterId,
         month,
@@ -138,7 +138,7 @@ export function useCreateAppointments() {
 export function useMyAppointments() {
   return useQuery({
     queryKey: queryKeys.myAppointments,
-    queryFn: () => api.get<AppointmentsResponse>('appointments'),
+    queryFn: () => api.post<AppointmentsResponse>('appointments'),
   })
 }
 
@@ -180,7 +180,7 @@ export function useManageAppointments(params: { from: string; to?: string; maste
   }
   return useQuery({
     queryKey: queryKeys.manage(normalized),
-    queryFn: () => api.get<ManageAppointmentsResponse>('manage/appointments', normalized),
+    queryFn: () => api.post<ManageAppointmentsResponse>('manage/appointments', normalized),
   })
 }
 
@@ -247,7 +247,7 @@ export function useSearchClients(query: string, enabled = true) {
   return useQuery({
     queryKey: queryKeys.clients(query),
     queryFn: () =>
-      api.get<{ clients: Array<{ id: string; name: string; phone: string; telegramId: string }> }>(
+      api.post<{ clients: Array<{ id: string; name: string; phone: string; telegramId: string }> }>(
         'manage/clients',
         { query },
       ),
@@ -260,7 +260,7 @@ export function useSearchClients(query: string, enabled = true) {
 export function useAdminMasters() {
   return useQuery({
     queryKey: queryKeys.adminMasters,
-    queryFn: () => api.get<AdminMastersResponse>('admin/masters'),
+    queryFn: () => api.post<AdminMastersResponse>('admin/masters'),
   })
 }
 
@@ -318,7 +318,7 @@ export function useUnlinkMaster() {
 export function useSchedule(masterId: string | null, month: string) {
   return useQuery({
     queryKey: queryKeys.schedule(masterId ?? '', month),
-    queryFn: () => api.get<ScheduleResponse>('admin/schedule', { masterId, month }),
+    queryFn: () => api.post<ScheduleResponse>('admin/schedule', { masterId, month }),
     enabled: Boolean(masterId),
   })
 }
@@ -383,6 +383,6 @@ export function useDeleteBreak() {
 export function useStats(from: string, to: string) {
   return useQuery({
     queryKey: queryKeys.stats(from, to),
-    queryFn: () => api.get<StatsResponse>('admin/stats', { from, to }),
+    queryFn: () => api.post<StatsResponse>('admin/stats', { from, to }),
   })
 }

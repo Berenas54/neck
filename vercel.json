@@ -24,10 +24,22 @@
     },
     "api/botinfo.ts": {
       "maxDuration": 10
+    },
+    "api/data.ts": {
+      "maxDuration": 30
+    },
+    "api/telegram.ts": {
+      "maxDuration": 15
+    },
+    "api/cron.ts": {
+      "maxDuration": 30
     }
   },
   "rewrites": [
-    { "source": "/api/((?!health$|debug$|auth|catalog|botinfo).+)", "destination": "/api?route=$1" },
+    { "source": "/api/telegram/webhook", "destination": "/api/telegram" },
+    { "source": "/api/cron/reminders", "destination": "/api/cron" },
+    { "source": "/api/auth/link-master", "destination": "/api/data?route=auth/link-master" },
+    { "source": "/api/((?!health$|debug$|auth|catalog|botinfo|data|telegram|cron).+)", "destination": "/api/data?route=$1" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
