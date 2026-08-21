@@ -1,6 +1,7 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { neon } from '@neondatabase/serverless'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
+import { resolveTelegram } from '../_lib/telegram-verify'
 
 function json(res: VercelResponse, status: number, payload: unknown): void {
   res.status(status).json(payload)
@@ -12,68 +13,6 @@ function fail(res: VercelResponse, error: unknown): void {
     error: 'error',
     message: err.message || String(error),
   })
-}
-
-function unauthorized(message: string): never {
-  const err = new Error(message) as Error & { status: number }
-  err.status = 401
-  throw err
-}
-
-function readInitData(req: VercelRequest): string | null {
-  const header = req.headers.authorization
-  if (typeof header === 'string' && header.startsWith('tma ')) return header.slice(4).trim()
-  const alt = req.headers['x-telegram-init-data']
-  if (typeof alt === 'string' && alt.length > 0) return alt
-  return null
-}
-
-function resolveTelegram(req: VercelRequest): {
-  id: string
-  firstName: string
-  lastName?: string
-  username?: string
-} {
-  const initData = readInitData(req)
-  const token = process.env.TELEGRAM_BOT_TOKEN ?? ''
-  if (!initData) unauthorized('Требуется авторизация в Telegram')
-  if (!token) unauthorized('На сервере не задан TELEGRAM_BOT_TOKEN')
-
-  const params = new URLSearchParams(initData)
-  const hash = params.get('hash')
-  if (!hash) unauthorized('В данных Telegram нет подписи')
-
-  const pairs: string[] = []
-  for (const [key, value] of params.entries()) {
-    if (key === 'hash' || key === 'signature') continue
-    pairs.push(`${key}=${value}`)
-  }
-  pairs.sort()
-  const secretKey = createHmac('sha256', 'WebAppData').update(token).digest()
-  const expected = createHmac('sha256', secretKey).update(pairs.join('\n')).digest('hex')
-  const actualBuffer = Buffer.from(hash, 'hex')
-  const expectedBuffer = Buffer.from(expected, 'hex')
-  if (
-    actualBuffer.length !== expectedBuffer.length ||
-    !timingSafeEqual(actualBuffer, expectedBuffer)
-  ) {
-    unauthorized('Подпись Telegram не совпадает')
-  }
-
-  const raw = params.get('user')
-  if (!raw) unauthorized('Telegram не передал данные пользователя')
-  const parsed = JSON.parse(raw) as {
-    id?: number | string
-    first_name?: string
-    last_name?: string
-    username?: string
-  }
-  return {
-    id: String(parsed.id),
-    firstName: parsed.first_name ?? 'Клиент',
-    lastName: parsed.last_name,
-    username: parsed.username,
-  }
 }
 
 function normalizePhone(input: string): string {

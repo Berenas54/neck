@@ -17,13 +17,9 @@ const devTelegramId = import.meta.env.VITE_DEV_TELEGRAM_ID ?? ''
 function authHeaders(): Record<string, string> {
   const initData = getInitData()
   if (initData) {
-    // Authorization иногда режется прокси; дублируем в отдельный заголовок.
-    return {
-      Authorization: `tma ${initData}`,
-      'X-Telegram-Init-Data': initData,
-    }
+    // Не кладём initData в Authorization: спецсимволы там портятся и ломают HMAC.
+    return { 'X-Telegram-Init-Data': encodeURIComponent(initData) }
   }
-  // Локальная разработка в обычном браузере.
   if (devAuthEnabled && devTelegramId) return { 'X-Dev-Telegram-Id': devTelegramId }
   return {}
 }
@@ -74,15 +70,22 @@ async function request<T>(
   path: string,
   options: { params?: QueryParams; body?: unknown } = {},
 ): Promise<T> {
+  const initData = getInitData()
+  let body = options.body
+  if (initData && method !== 'GET' && method !== 'HEAD') {
+    const base = body && typeof body === 'object' ? (body as Record<string, unknown>) : {}
+    body = { ...base, initData }
+  }
+
   let response: Response
   try {
     response = await fetch(buildUrl(path, options.params), {
       method,
       headers: {
         ...authHeaders(),
-        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
     })
   } catch {
     throw new ApiError(0, 'network_error', 'Нет связи с сервером. Проверьте интернет и адрес Vercel.')
