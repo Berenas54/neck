@@ -20,6 +20,7 @@ import {
 } from '../../shared/ui/layout'
 import { AppointmentCard } from '../appointments/AppointmentCard'
 import { DateTimeSheet } from '../booking/DateTimeSheet'
+import { SalonContacts } from '../salon/SalonContacts'
 
 type Tab = 'upcoming' | 'history'
 
@@ -194,6 +195,10 @@ export function ProfileScreen() {
             </Button>
           </Card>
         ) : null}
+
+        <div className="pt-3">
+          <SalonContacts />
+        </div>
       </div>
 
       {rescheduling ? (

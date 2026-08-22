@@ -15,6 +15,7 @@ type TelegramWebApp = {
   enableClosingConfirmation?(): void
   disableVerticalSwipes?(): void
   requestContact?(callback: (ok: boolean) => void): void
+  openLink?(url: string, options?: { try_instant_view?: boolean }): void
   BackButton: {
     show(): void
     hide(): void
@@ -99,6 +100,16 @@ export function useTelegramBackButton(): {
       getWebApp()?.BackButton.hide()
     },
   }
+}
+
+/** Внешняя ссылка: в Mini App — через Telegram, иначе в новой вкладке. */
+export function openExternal(url: string): void {
+  const app = getWebApp()
+  if (app?.openLink) {
+    app.openLink(url)
+    return
+  }
+  window.open(url, '_blank', 'noopener,noreferrer')
 }
 
 /** Запросить телефон через Telegram. Возвращает false, если недоступно. */

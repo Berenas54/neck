@@ -136,6 +136,53 @@ export function CheckIcon(props: IconProps) {
   )
 }
 
+export function PhoneIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" {...props}>
+      <path
+        d="M8.4 3.8c.6-.6 1.6-.6 2.2 0l.9.9c.5.5.6 1.2.3 1.8l-.7 1.3c-.2.4-.2.8 0 1.2 1 1.7 2.4 3.1 4.1 4.1.4.2.8.2 1.2 0l1.3-.7c.6-.3 1.3-.2 1.8.3l.9.9c.6.6.6 1.6 0 2.2l-.7.7c-.7.7-1.7 1.1-2.7.9-2.5-.4-5.9-2.2-8.6-4.9S4.5 8.5 4.1 6c-.2-1 .2-2 .9-2.7l.7-.7z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
+export function GlobeIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" {...props}>
+      <circle cx="12" cy="12" r="8" stroke="currentColor" strokeWidth="1.7" />
+      <path d="M4 12h16" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <path
+        d="M12 4c2.4 2.3 3.8 5 3.8 8s-1.4 5.7-3.8 8c-2.4-2.3-3.8-5-3.8-8S9.6 6.3 12 4z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+      />
+    </svg>
+  )
+}
+
+export function ExternalLinkIcon(props: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" {...props}>
+      <path
+        d="M10 6H7.5A2.5 2.5 0 005 8.5v8A2.5 2.5 0 007.5 19h8a2.5 2.5 0 002.5-2.5V14"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
+      <path
+        d="M12 12l8-8M15 4h5v5"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  )
+}
+
 export function CloseIcon(props: IconProps) {
   return (
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" {...props}>

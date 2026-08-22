@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom'
 import { Button } from '../../shared/ui/Button'
 import { CheckIcon } from '../../shared/ui/icons'
+import { SalonDirectionsCard } from '../salon/SalonContacts'
 
 export function SuccessScreen() {
   const navigate = useNavigate()
@@ -17,13 +18,16 @@ export function SuccessScreen() {
         </p>
       </div>
 
-      <div className="safe-bottom space-y-2 px-4 pb-4">
-        <Button fullWidth onClick={() => navigate('/profile', { replace: true })}>
-          Мои записи
-        </Button>
-        <Button fullWidth variant="secondary" onClick={() => navigate('/booking', { replace: true })}>
-          Записаться ещё
-        </Button>
+      <div className="safe-bottom space-y-3 px-4 pb-4">
+        <SalonDirectionsCard />
+        <div className="space-y-2">
+          <Button fullWidth onClick={() => navigate('/profile', { replace: true })}>
+            Мои записи
+          </Button>
+          <Button fullWidth variant="secondary" onClick={() => navigate('/booking', { replace: true })}>
+            Записаться ещё
+          </Button>
+        </div>
       </div>
     </div>
   )
