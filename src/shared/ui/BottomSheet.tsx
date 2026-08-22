@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { useEffect, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronLeftIcon } from './icons'
 
 type BottomSheetProps = {
@@ -31,8 +32,8 @@ export function BottomSheet({
 
   if (!open) return null
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center">
+  return createPortal(
+    <div className="fixed inset-0 z-[80] flex items-end justify-center">
       <button
         type="button"
         aria-label="Закрыть"
@@ -73,6 +74,7 @@ export function BottomSheet({
           <div className="safe-bottom shrink-0" />
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
