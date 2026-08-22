@@ -106,7 +106,7 @@ export async function notifyCancelled(
   await notifyStaff(
     appointment,
     [
-      '❌ <b>Запись отменена</b>',
+      cancelledByStaff ? '❌ <b>Запись отменена салоном</b>' : '❌ <b>Клиент отменил запись</b>',
       '',
       summary(appointment, settings),
       `👤 ${escapeHtml(appointment.client.name)} · ${escapeHtml(appointment.client.phone)}`,
@@ -118,6 +118,7 @@ export async function notifyRescheduled(
   appointment: NotifiableAppointment,
   settings: SalonSettings,
   previousStart: Date,
+  previousMasterTelegramId?: bigint | string | null,
 ): Promise<void> {
   const wasWhen = formatAppointmentMoment(previousStart, settings.timezone)
   const text = [
@@ -134,15 +135,33 @@ export async function notifyRescheduled(
       '\n',
     ),
   )
+
+  const previous = previousMasterTelegramId?.toString() ?? ''
+  const current = appointment.master.user?.telegramId?.toString() ?? ''
+  if (previous && previous !== current && previous !== appointment.client.telegramId.toString()) {
+    await sendMessageSafe(
+      previous,
+      [
+        '🔄 <b>Запись больше не в вашем расписании</b>',
+        '',
+        `Было: ${escapeHtml(wasWhen)}`,
+        `👤 ${escapeHtml(appointment.client.name)} · ${escapeHtml(appointment.client.phone)}`,
+      ].join('\n'),
+    )
+  }
 }
 
 export async function notifyUpdated(
   appointment: NotifiableAppointment,
   settings: SalonSettings,
 ): Promise<void> {
-  await sendMessageSafe(
-    appointment.client.telegramId,
-    ['✏️ <b>Запись изменена</b>', '', summary(appointment, settings)].join('\n'),
+  const text = ['✏️ <b>Запись изменена</b>', '', summary(appointment, settings)].join('\n')
+  await sendMessageSafe(appointment.client.telegramId, text)
+  await notifyStaff(
+    appointment,
+    [text, `👤 ${escapeHtml(appointment.client.name)} · ${escapeHtml(appointment.client.phone)}`].join(
+      '\n',
+    ),
   )
 }
 

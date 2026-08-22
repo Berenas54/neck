@@ -13,11 +13,16 @@ jobs:
     steps:
       - name: Вызвать эндпоинт напоминаний
         env:
-          APP_URL: ${{ secrets.PUBLIC_APP_URL }}
+          APP_URL: ${{ secrets.PUBLIC_APP_URL || vars.PUBLIC_APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "Не заданы секреты PUBLIC_APP_URL или CRON_SECRET"
+            echo "GitHub не передал секреты в этот workflow."
+            echo "Нужны Repository secrets (не Variables и не Environment secrets):"
+            echo "  Settings → Secrets and variables → Actions → вкладка Secrets → Repository secrets"
+            echo "Имена точно такие: PUBLIC_APP_URL и CRON_SECRET"
+            if [ -z "$APP_URL" ]; then echo "  — PUBLIC_APP_URL пуст"; fi
+            if [ -z "$CRON_SECRET" ]; then echo "  — CRON_SECRET пуст (его нельзя класть в Variables)"; fi
             exit 1
           fi
           response=$(curl --silent --show-error --fail-with-body \

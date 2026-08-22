@@ -15,7 +15,7 @@ import {
   type RouteContext,
 } from '../http'
 import type { SalonSettings } from '../models'
-import { notifyCancelled, notifyCreated, notifyInclude, notifyUpdated } from '../notify'
+import { notifyCancelled, notifyCreated, notifyInclude, notifyRescheduled, notifyUpdated } from '../notify'
 import { prisma } from '../prisma'
 import { appointmentInclude, toAppointmentDto } from '../serialize'
 import { getSettings } from '../settings'
@@ -223,7 +223,7 @@ async function updateByStaff(
 
   const current = await prisma.appointment.findUnique({
     where: { id: appointmentId },
-    include: { services: true },
+    include: { services: true, master: { include: { user: true } } },
   })
   if (!current) throw notFound('Запись не найдена')
   if (!access.isAdmin && current.masterId !== access.masterId) {
@@ -266,7 +266,13 @@ async function updateByStaff(
     })
   })
 
-  await notifyUpdated(updated, settings)
+  const timeChanged = updated.startAt.getTime() !== current.startAt.getTime()
+  const masterChanged = updated.masterId !== current.masterId
+  if (timeChanged || masterChanged) {
+    await notifyRescheduled(updated, settings, current.startAt, current.master.user?.telegramId)
+  } else {
+    await notifyUpdated(updated, settings)
+  }
   const titles = await categoryTitleMap()
   return {
     appointment: toAppointmentDto(updated, {

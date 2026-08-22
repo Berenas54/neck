@@ -70,10 +70,12 @@ npm run bot:setup
 
 Скрипт ставит webhook (`/api/telegram/webhook`), кнопку меню «Записаться» и команды бота. Нужны `TELEGRAM_BOT_TOKEN`, `PUBLIC_APP_URL` (https-адрес Vercel без слэша в конце) и `TELEGRAM_WEBHOOK_SECRET`.
 
-В GitHub → Settings → Secrets and variables → Actions:
+В GitHub откройте **Settings → Secrets and variables → Actions → вкладка Secrets** (не Variables и не Dependabot). Добавьте **Repository secrets** (не Environment secrets):
 
-- `PUBLIC_APP_URL` — тот же адрес приложения
+- `PUBLIC_APP_URL` — тот же адрес приложения, без слэша в конце
 - `CRON_SECRET` — тот же, что в Vercel
+
+После сохранения нажмите **Actions → «Напоминания о записях» → Run workflow**. В логе у секретов должно быть `***`, а не пусто. Если снова пусто — секрет лежит не в Repository secrets или назван иначе.
 
 Workflow [`.github/workflows/reminders.yml`](.github/workflows/reminders.yml) раз в час вызывает `/api/cron/reminders`.
 

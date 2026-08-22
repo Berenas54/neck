@@ -313,7 +313,7 @@ function mapAppointment(
   }
 }
 
-async function attachServices(sql: Sql, rows: AppointmentRow[]): Promise<Map<string, ServiceRow[]>> {
+async function attachServices(sql: Sql, rows: Array<{ id: string }>): Promise<Map<string, ServiceRow[]>> {
   const map = new Map<string, ServiceRow[]>()
   if (rows.length === 0) return map
   const ids = rows.map((row) => row.id)
@@ -792,12 +792,15 @@ async function requireAppointment(sql: Sql, id: string): Promise<AppointmentRow 
 }
 
 function adminIds(): string[] {
-  return (process.env.ADMIN_TELEGRAM_IDS ?? '').split(/[,\s;]+/).map((item) => item.trim()).filter(Boolean)
+  return (process.env.ADMIN_TELEGRAM_IDS ?? '')
+    .split(/[,\s;]+/)
+    .map((item) => item.trim())
+    .filter((item) => /^\d+$/.test(item))
 }
 
 async function sendHtml(chatId: string, text: string): Promise<void> {
   const token = botToken()
-  if (!token || !chatId || chatId.startsWith('-')) return
+  if (!token || !chatId || !/^\d+$/.test(chatId)) return
   try {
     await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: 'POST',
@@ -814,6 +817,10 @@ async function sendHtml(chatId: string, text: string): Promise<void> {
   }
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
 function formatWhen(startAt: string | Date, timezone: string): string {
   return new Date(startAt).toLocaleString('ru-BY', {
     timeZone: timezone,
@@ -825,21 +832,210 @@ function formatWhen(startAt: string | Date, timezone: string): string {
   })
 }
 
+function formatMoneyText(kopecks: number, currency: string): string {
+  const value = Number(kopecks) / 100
+  const text = Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0$/, '')
+  return `${text} ${currency}`
+}
+
+function formatDurationText(minutes: number): string {
+  const hours = Math.floor(Number(minutes) / 60)
+  const rest = Number(minutes) % 60
+  if (hours === 0) return `${rest} мин`
+  if (rest === 0) return `${hours} ч`
+  return `${hours} ч ${rest} мин`
+}
+
+type NotifyAppointment = {
+  id: string
+  startAt: string | Date
+  masterName: string
+  masterTelegramId: string
+  services: { title: string }[]
+  totalPriceKopecks: number
+  totalDurationMin: number
+  clientName: string
+  clientPhone: string
+  clientTelegramId: string
+}
+
+async function masterTelegramId(sql: Sql, masterId: string): Promise<string> {
+  const rows = (await sql`
+    SELECT COALESCE(u."telegramId"::text, '') AS "telegramId"
+    FROM "Master" m
+    LEFT JOIN "User" u ON u.id = m."userId"
+    WHERE m.id = ${masterId}
+  `) as Array<{ telegramId: string }>
+  return rows[0]?.telegramId ?? ''
+}
+
+async function loadNotifyAppointments(sql: Sql, ids: string[]): Promise<NotifyAppointment[]> {
+  if (ids.length === 0) return []
+  const rows = (await sql`
+    SELECT
+      a.id, a."startAt", a."totalPriceKopecks", a."totalDurationMin",
+      m.name AS "masterName",
+      COALESCE(mu."telegramId"::text, '') AS "masterTelegramId",
+      u.name AS "clientName", u.phone AS "clientPhone", u."telegramId"::text AS "clientTelegramId"
+    FROM "Appointment" a
+    JOIN "Master" m ON m.id = a."masterId"
+    JOIN "User" u ON u.id = a."clientId"
+    LEFT JOIN "User" mu ON mu.id = m."userId"
+    WHERE a.id = ANY(${ids})
+    ORDER BY a."startAt"
+  `) as Array<{
+    id: string
+    startAt: string | Date
+    totalPriceKopecks: number
+    totalDurationMin: number
+    masterName: string
+    masterTelegramId: string
+    clientName: string
+    clientPhone: string
+    clientTelegramId: string
+  }>
+  const services = await attachServices(sql, rows)
+  return rows.map((row) => ({
+    id: row.id,
+    startAt: row.startAt,
+    masterName: row.masterName,
+    masterTelegramId: row.masterTelegramId,
+    services: services.get(row.id) ?? [],
+    totalPriceKopecks: Number(row.totalPriceKopecks),
+    totalDurationMin: Number(row.totalDurationMin),
+    clientName: row.clientName,
+    clientPhone: row.clientPhone,
+    clientTelegramId: String(row.clientTelegramId ?? ''),
+  }))
+}
+
+function appointmentSummary(appointment: NotifyAppointment, settings: Settings): string {
+  const services = appointment.services.map((service) => escapeHtml(service.title)).join(', ')
+  const total = `${formatMoneyText(appointment.totalPriceKopecks, settings.currency)} · ${formatDurationText(appointment.totalDurationMin)}`
+  return [
+    `🗓 <b>${escapeHtml(formatWhen(appointment.startAt, settings.timezone))}</b>`,
+    `💅 Мастер: ${escapeHtml(appointment.masterName)}`,
+    services ? `📋 ${services}` : '',
+    `💰 ${total}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+function clientLine(appointment: NotifyAppointment): string {
+  return `👤 ${escapeHtml(appointment.clientName)} · ${escapeHtml(appointment.clientPhone)}`
+}
+
+async function notifyStaff(appointment: NotifyAppointment, text: string): Promise<void> {
+  const recipients = new Set<string>(adminIds())
+  if (appointment.masterTelegramId) recipients.add(appointment.masterTelegramId)
+  recipients.delete(appointment.clientTelegramId)
+  await Promise.all([...recipients].map((id) => sendHtml(id, text)))
+}
+
 async function notifyNew(sql: Sql, ids: string[], settings: Settings): Promise<void> {
-  const rows = await rangeByIds(sql, settings, ids)
-  if (rows.length === 0) return
-  const client = rows[0].client
-  if (!client) return
-  const lines = rows.map((row) => `🗓 ${formatWhen(row.startAt, settings.timezone)}\n💅 ${row.master.name}`)
-  await sendHtml(client.telegramId, `✅ <b>Вы записаны</b>\n\n${lines.join('\n\n')}`)
-  for (const id of adminIds()) {
-    if (id !== client.telegramId) {
-      await sendHtml(id, `🆕 <b>Новая запись</b>\n\n${lines.join('\n\n')}\n👤 ${client.name} · ${client.phone}`)
-    }
-  }
+  const appointments = await loadNotifyAppointments(sql, ids)
+  if (appointments.length === 0) return
+  const client = appointments[0]
+
+  await sendHtml(
+    client.clientTelegramId,
+    [
+      appointments.length > 1
+        ? `✅ <b>Вы записаны — ${appointments.length} услуги</b>`
+        : '✅ <b>Вы записаны</b>',
+      '',
+      ...appointments.map((appointment) => appointmentSummary(appointment, settings)),
+      '',
+      'Если планы изменятся, запись можно перенести или отменить в приложении.',
+    ].join('\n'),
+  )
+
+  await Promise.all(
+    appointments.map((appointment) =>
+      notifyStaff(
+        appointment,
+        ['🆕 <b>Новая запись</b>', '', appointmentSummary(appointment, settings), clientLine(appointment)].join('\n'),
+      ),
+    ),
+  )
+
   for (const id of ids) {
     await sql`INSERT INTO "NotificationLog" (id, "appointmentId", kind, "sentAt") VALUES (${randomUUID()}, ${id}, 'CREATED', NOW()) ON CONFLICT ("appointmentId", kind) DO NOTHING`
   }
+}
+
+async function notifyCancelled(
+  sql: Sql,
+  id: string,
+  settings: Settings,
+  cancelledByStaff: boolean,
+): Promise<void> {
+  const appointment = (await loadNotifyAppointments(sql, [id]))[0]
+  if (!appointment) return
+  const details = appointmentSummary(appointment, settings)
+  await sendHtml(
+    appointment.clientTelegramId,
+    [
+      '❌ <b>Запись отменена</b>',
+      '',
+      details,
+      '',
+      cancelledByStaff
+        ? 'Свяжитесь с салоном, если нужно подобрать другое время.'
+        : 'Вы можете записаться заново в приложении.',
+    ].join('\n'),
+  )
+  await notifyStaff(
+    appointment,
+    [
+      cancelledByStaff ? '❌ <b>Запись отменена салоном</b>' : '❌ <b>Клиент отменил запись</b>',
+      '',
+      details,
+      clientLine(appointment),
+    ].join('\n'),
+  )
+}
+
+async function notifyRescheduled(
+  sql: Sql,
+  id: string,
+  settings: Settings,
+  previousStart: string | Date,
+  previousMasterTelegramId?: string,
+): Promise<void> {
+  const appointment = (await loadNotifyAppointments(sql, [id]))[0]
+  if (!appointment) return
+  const wasWhen = formatWhen(previousStart, settings.timezone)
+  const details = appointmentSummary(appointment, settings)
+  const clientText = ['🔄 <b>Запись перенесена</b>', '', `Было: ${escapeHtml(wasWhen)}`, '', details].join('\n')
+  await sendHtml(appointment.clientTelegramId, clientText)
+  await notifyStaff(appointment, [clientText, clientLine(appointment)].join('\n'))
+
+  const previous = previousMasterTelegramId ?? ''
+  if (
+    previous &&
+    previous !== appointment.masterTelegramId &&
+    previous !== appointment.clientTelegramId
+  ) {
+    await sendHtml(
+      previous,
+      [
+        '🔄 <b>Запись больше не в вашем расписании</b>',
+        '',
+        `Было: ${escapeHtml(wasWhen)}`,
+        clientLine(appointment),
+      ].join('\n'),
+    )
+  }
+}
+
+async function notifyUpdated(sql: Sql, id: string, settings: Settings): Promise<void> {
+  const appointment = (await loadNotifyAppointments(sql, [id]))[0]
+  if (!appointment) return
+  const text = ['✏️ <b>Запись изменена</b>', '', appointmentSummary(appointment, settings)].join('\n')
+  await sendHtml(appointment.clientTelegramId, text)
+  await notifyStaff(appointment, [text, clientLine(appointment)].join('\n'))
 }
 
 async function rangeByIds(sql: Sql, settings: Settings, ids: string[]) {
@@ -1275,6 +1471,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         abort(`Изменить запись самостоятельно можно не позже чем за ${settings.clientCancelCutoffHours} ч до начала. Свяжитесь с салоном.`, 403)
       }
       await sql`UPDATE "Appointment" SET status = 'CANCELLED', "cancelledAt" = NOW(), "cancelReason" = 'Отменено клиентом', "updatedAt" = NOW() WHERE id = ${current.id}`
+      await notifyCancelled(sql, current.id, settings, false)
       const dto = (await rangeByIds(sql, settings, [current.id]))[0]
       json(res, 200, { appointment: dto })
       return
@@ -1314,6 +1511,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         WHERE id = ${current.id}
       `
       await insertAppointmentServices(sql, current.id, prepared.candidate.offers)
+      await notifyRescheduled(
+        sql,
+        current.id,
+        settings,
+        current.startAt,
+        current.masterId !== prepared.candidate.masterId
+          ? await masterTelegramId(sql, current.masterId)
+          : undefined,
+      )
       json(res, 200, { appointment: (await rangeByIds(sql, settings, [current.id]))[0] })
       return
     }
@@ -1419,6 +1625,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           "updatedAt" = NOW()
         WHERE id = ${current.id}
       `
+      if (status === 'CANCELLED') {
+        await notifyCancelled(sql, current.id, settings, true)
+      }
       json(res, 200, { appointment: (await rangeByIds(sql, settings, [current.id]))[0] })
       return
     }
@@ -1454,6 +1663,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         WHERE id = ${current.id}
       `
       await insertAppointmentServices(sql, current.id, prepared.candidate.offers)
+      const timeChanged = new Date(prepared.startAt).getTime() !== new Date(current.startAt).getTime()
+      const masterChanged = prepared.candidate.masterId !== current.masterId
+      if (timeChanged || masterChanged) {
+        await notifyRescheduled(
+          sql,
+          current.id,
+          settings,
+          current.startAt,
+          masterChanged ? await masterTelegramId(sql, current.masterId) : undefined,
+        )
+      } else {
+        await notifyUpdated(sql, current.id, settings)
+      }
       json(res, 200, { appointment: (await rangeByIds(sql, settings, [current.id]))[0] })
       return
     }

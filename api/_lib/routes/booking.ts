@@ -467,7 +467,7 @@ export async function handleRescheduleAppointment(
     })
   })
 
-  await notifyRescheduled(updated, settings, previousStart)
+  await notifyRescheduled(updated, settings, previousStart, appointment.master.user?.telegramId)
 
   const titles = await categoryTitleMap()
   return { appointment: toAppointmentDto(updated, { settings, categoryTitles: titles }) }
