@@ -71,7 +71,7 @@ model Master {
   appointments  Appointment[]
 }
 
-/// Зеркало категорий из config/services.ts
+/// Категории прайса. Админ создаёт и правит их в панели.
 model Category {
   id        String    @id
   title     String
@@ -80,7 +80,7 @@ model Category {
   services  Service[]
 }
 
-/// Зеркало услуг из config/services.ts. Цена хранится в копейках,
+/// Услуга прайса. Цена хранится в копейках,
 /// чтобы не связываться с плавающей точкой и Decimal-сериализацией.
 model Service {
   id           String   @id

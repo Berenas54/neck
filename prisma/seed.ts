@@ -17,56 +17,38 @@ function toKopecks(price: number): number {
   return Math.round(price * 100)
 }
 
-/** Заливает категории и услуги из config/services.ts в базу. */
+/** Заливает категории и услуги из config/services.ts, только если их ещё нет.
+ *  Существующие записи не перезаписываются — ими управляет админ в панели. */
 async function syncCatalog(): Promise<void> {
+  let createdCategories = 0
+  let createdServices = 0
+
   for (const [index, category] of categories.entries()) {
-    await prisma.category.upsert({
-      where: { id: category.slug },
-      update: {
-        title: category.title,
-        sortOrder: category.sortOrder ?? (index + 1) * 10,
-        isActive: true,
-      },
-      create: {
+    const existing = await prisma.category.findUnique({ where: { id: category.slug } })
+    if (existing) continue
+    await prisma.category.create({
+      data: {
         id: category.slug,
         title: category.title,
         sortOrder: category.sortOrder ?? (index + 1) * 10,
       },
     })
+    createdCategories += 1
   }
 
-  const knownCategoryIds = new Set(categories.map((category) => category.slug))
-  const staleCategories = await prisma.category.findMany({
-    where: { id: { notIn: [...knownCategoryIds] } },
-    select: { id: true },
-  })
-  if (staleCategories.length > 0) {
-    // Не удаляем: к категориям привязана история записей.
-    await prisma.category.updateMany({
-      where: { id: { in: staleCategories.map((item) => item.id) } },
-      data: { isActive: false },
-    })
-  }
+  const dbCategories = await prisma.category.findMany({ select: { id: true } })
+  const dbCategoryIds = new Set(dbCategories.map((category) => category.id))
 
   for (const [index, service] of services.entries()) {
-    if (!knownCategoryIds.has(service.category)) {
+    if (!dbCategoryIds.has(service.category)) {
       throw new Error(
         `Услуга «${service.title}» ссылается на неизвестную категорию «${service.category}».`,
       )
     }
-    await prisma.service.upsert({
-      where: { id: service.id },
-      update: {
-        categoryId: service.category,
-        title: service.title,
-        durationMin: service.durationMin,
-        priceKopecks: toKopecks(service.price),
-        components: service.components ?? [],
-        description: service.description ?? null,
-        isActive: service.isActive ?? true,
-        sortOrder: service.sortOrder ?? (index + 1) * 10,
-      },
-      create: {
+    const existing = await prisma.service.findUnique({ where: { id: service.id } })
+    if (existing) continue
+    await prisma.service.create({
+      data: {
         id: service.id,
         categoryId: service.category,
         title: service.title,
@@ -78,18 +60,14 @@ async function syncCatalog(): Promise<void> {
         sortOrder: service.sortOrder ?? (index + 1) * 10,
       },
     })
+    createdServices += 1
   }
 
-  const knownServiceIds = services.map((service) => service.id)
-  const hidden = await prisma.service.updateMany({
-    where: { id: { notIn: knownServiceIds.length > 0 ? knownServiceIds : ['__none__'] } },
-    data: { isActive: false },
-  })
-
-  console.log(
-    `Каталог синхронизирован: ${categories.length} категорий, ${services.length} услуг` +
-      (hidden.count > 0 ? `, скрыто отсутствующих в конфиге: ${hidden.count}` : ''),
-  )
+  if (createdCategories === 0 && createdServices === 0) {
+    console.log('Каталог уже в базе — правки админа не перезаписываются.')
+  } else {
+    console.log(`Добавлено из конфига: ${createdCategories} категорий, ${createdServices} услуг.`)
+  }
 }
 
 /** Настройки салона — одна строка. */

@@ -1014,6 +1014,111 @@ async function deleteMasterRow(sql: Sql, masterId: string): Promise<void> {
   await sql`DELETE FROM "Master" WHERE id = ${masterId}`
 }
 
+function pgTextArray(values: string[]): string {
+  if (values.length === 0) return '{}'
+  return `{${values
+    .map((value) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`)
+    .join(',')}}`
+}
+
+function readComponentList(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map((item) => String(item).trim()).filter(Boolean)
+  if (typeof value === 'string' && value.trim()) {
+    return value
+      .split(/\n|;/)
+      .map((item) => item.trim())
+      .filter(Boolean)
+  }
+  return []
+}
+
+function parsePriceKopecks(body: Record<string, unknown>, required: boolean): number | undefined {
+  if (body.priceKopecks !== undefined && body.priceKopecks !== null && body.priceKopecks !== '') {
+    const value = Number(body.priceKopecks)
+    if (!Number.isFinite(value) || value < 0) abort('Проверьте цену', 400)
+    return Math.round(value)
+  }
+  if (body.price !== undefined && body.price !== null && body.price !== '') {
+    const value = Number(String(body.price).replace(',', '.'))
+    if (!Number.isFinite(value) || value < 0) abort('Проверьте цену', 400)
+    return Math.round(value * 100)
+  }
+  if (required) abort('Укажите цену', 400)
+  return undefined
+}
+
+function parseDurationMin(body: Record<string, unknown>, required: boolean): number | undefined {
+  if (body.durationMin === undefined || body.durationMin === null || body.durationMin === '') {
+    if (required) abort('Укажите длительность в минутах', 400)
+    return undefined
+  }
+  const minutes = Math.round(Number(body.durationMin))
+  if (!Number.isFinite(minutes) || minutes < 5 || minutes > 600) {
+    abort('Длительность должна быть от 5 до 600 минут', 400)
+  }
+  return minutes
+}
+
+async function listCatalogAdmin(sql: Sql) {
+  const [categories, services] = await Promise.all([
+    sql`SELECT id, title, "sortOrder", "isActive" FROM "Category" ORDER BY "sortOrder", title` as Promise<
+      Array<{ id: string; title: string; sortOrder: number; isActive: boolean }>
+    >,
+    sql`
+      SELECT id, "categoryId", title, "durationMin", "priceKopecks", components, description, "isActive", "sortOrder"
+      FROM "Service"
+      ORDER BY "sortOrder", title
+    ` as Promise<
+      Array<{
+        id: string
+        categoryId: string
+        title: string
+        durationMin: number
+        priceKopecks: number
+        components: string[] | null
+        description: string | null
+        isActive: boolean
+        sortOrder: number
+      }>
+    >,
+  ])
+  const countByCategory = new Map<string, number>()
+  for (const service of services) {
+    countByCategory.set(service.categoryId, (countByCategory.get(service.categoryId) ?? 0) + 1)
+  }
+  return {
+    categories: categories.map((category) => ({
+      id: String(category.id),
+      title: String(category.title),
+      sortOrder: Number(category.sortOrder),
+      isActive: Boolean(category.isActive),
+      serviceCount: countByCategory.get(String(category.id)) ?? 0,
+    })),
+    services: services.map((service) => ({
+      id: String(service.id),
+      categoryId: String(service.categoryId),
+      title: String(service.title),
+      durationMin: Number(service.durationMin),
+      priceKopecks: Number(service.priceKopecks),
+      components: Array.isArray(service.components) ? service.components : [],
+      description: service.description ?? null,
+      isActive: Boolean(service.isActive),
+      sortOrder: Number(service.sortOrder),
+    })),
+  }
+}
+
+async function nextCatalogSortOrder(sql: Sql, kind: 'category' | 'service', categoryId?: string): Promise<number> {
+  if (kind === 'category') {
+    const rows = (await sql`SELECT COALESCE(MAX("sortOrder"), 0) AS max FROM "Category"`) as Array<{ max: number }>
+    return Number(rows[0]?.max ?? 0) + 10
+  }
+  const rows = (await sql`
+    SELECT COALESCE(MAX("sortOrder"), 0) AS max FROM "Service" WHERE "categoryId" = ${categoryId ?? ''}
+  `) as Array<{ max: number }>
+  return Number(rows[0]?.max ?? 0) + 10
+}
+
 async function saveMasterServices(
   sql: Sql,
   masterId: string,
@@ -1666,6 +1771,143 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         }),
         days,
       })
+      return
+    }
+
+    if (a === 'admin' && b === 'catalog') {
+      requireAdmin(user)
+      json(res, 200, await listCatalogAdmin(sql))
+      return
+    }
+
+    if (a === 'admin' && b === 'categories' && c && (d === 'delete' || method === 'DELETE')) {
+      requireAdmin(user)
+      const existing = (await sql`SELECT id FROM "Category" WHERE id = ${c}`) as Array<{ id: string }>
+      if (!existing[0]) abort('Категория не найдена', 404)
+      await sql`UPDATE "Category" SET "isActive" = false WHERE id = ${c}`
+      await sql`UPDATE "Service" SET "isActive" = false WHERE "categoryId" = ${c}`
+      json(res, 200, await listCatalogAdmin(sql))
+      return
+    }
+
+    if (a === 'admin' && b === 'categories' && c && (method === 'PATCH' || method === 'PUT')) {
+      requireAdmin(user)
+      const currentRows = (await sql`SELECT * FROM "Category" WHERE id = ${c}`) as Array<Record<string, unknown>>
+      const current = currentRows[0]
+      if (!current) abort('Категория не найдена', 404)
+      const title = str(body, 'title').trim() || String(current.title)
+      if (title.length < 2) abort('Название категории слишком короткое', 400)
+      const isActive = body.isActive === undefined ? Boolean(current.isActive) : Boolean(body.isActive)
+      const sortOrder =
+        body.sortOrder === undefined || body.sortOrder === null || body.sortOrder === ''
+          ? Number(current.sortOrder)
+          : Number(body.sortOrder)
+      if (!Number.isFinite(sortOrder) || sortOrder < 0 || sortOrder > 999) abort('Проверьте порядок категории', 400)
+      await sql`UPDATE "Category" SET title = ${title}, "isActive" = ${isActive}, "sortOrder" = ${sortOrder} WHERE id = ${c}`
+      if (!isActive) {
+        await sql`UPDATE "Service" SET "isActive" = false WHERE "categoryId" = ${c}`
+      }
+      json(res, 200, await listCatalogAdmin(sql))
+      return
+    }
+
+    if (a === 'admin' && b === 'categories') {
+      requireAdmin(user)
+      if (method === 'POST' && str(body, 'title').trim()) {
+        const title = str(body, 'title').trim()
+        if (title.length < 2) abort('Название категории слишком короткое', 400)
+        const sortOrder =
+          body.sortOrder === undefined || body.sortOrder === null || body.sortOrder === ''
+            ? await nextCatalogSortOrder(sql, 'category')
+            : Number(body.sortOrder)
+        if (!Number.isFinite(sortOrder) || sortOrder < 0 || sortOrder > 999) abort('Проверьте порядок категории', 400)
+        await sql`
+          INSERT INTO "Category" (id, title, "sortOrder", "isActive")
+          VALUES (${randomUUID()}, ${title}, ${sortOrder}, ${body.isActive === undefined ? true : Boolean(body.isActive)})
+        `
+      }
+      json(res, 200, await listCatalogAdmin(sql))
+      return
+    }
+
+    if (a === 'admin' && b === 'services' && c && (d === 'delete' || method === 'DELETE')) {
+      requireAdmin(user)
+      const existing = (await sql`SELECT id FROM "Service" WHERE id = ${c}`) as Array<{ id: string }>
+      if (!existing[0]) abort('Услуга не найдена', 404)
+      await sql`UPDATE "Service" SET "isActive" = false WHERE id = ${c}`
+      json(res, 200, await listCatalogAdmin(sql))
+      return
+    }
+
+    if (a === 'admin' && b === 'services' && c && (method === 'PATCH' || method === 'PUT')) {
+      requireAdmin(user)
+      const currentRows = (await sql`SELECT * FROM "Service" WHERE id = ${c}`) as Array<Record<string, unknown>>
+      const current = currentRows[0]
+      if (!current) abort('Услуга не найдена', 404)
+      const title = str(body, 'title').trim() || String(current.title)
+      if (title.length < 2) abort('Название услуги слишком короткое', 400)
+      const categoryId = str(body, 'categoryId') || String(current.categoryId)
+      const categoryRows = (await sql`SELECT id FROM "Category" WHERE id = ${categoryId}`) as Array<{ id: string }>
+      if (!categoryRows[0]) abort('Категория не найдена', 404)
+      const durationMin = parseDurationMin(body, false) ?? Number(current.durationMin)
+      const priceKopecks = parsePriceKopecks(body, false) ?? Number(current.priceKopecks)
+      const description =
+        body.description === undefined ? (current.description as string | null) : str(body, 'description').trim() || null
+      const isActive = body.isActive === undefined ? Boolean(current.isActive) : Boolean(body.isActive)
+      const sortOrder =
+        body.sortOrder === undefined || body.sortOrder === null || body.sortOrder === ''
+          ? Number(current.sortOrder)
+          : Number(body.sortOrder)
+      if (!Number.isFinite(sortOrder) || sortOrder < 0 || sortOrder > 999) abort('Проверьте порядок услуги', 400)
+      const components =
+        body.components === undefined
+          ? (Array.isArray(current.components) ? (current.components as string[]) : [])
+          : readComponentList(body.components)
+      const componentsLiteral = pgTextArray(components)
+      await sql`
+        UPDATE "Service" SET
+          "categoryId" = ${categoryId},
+          title = ${title},
+          "durationMin" = ${durationMin},
+          "priceKopecks" = ${priceKopecks},
+          components = ${componentsLiteral}::text[],
+          description = ${description},
+          "isActive" = ${isActive},
+          "sortOrder" = ${sortOrder}
+        WHERE id = ${c}
+      `
+      json(res, 200, await listCatalogAdmin(sql))
+      return
+    }
+
+    if (a === 'admin' && b === 'services') {
+      requireAdmin(user)
+      if (method === 'POST' && str(body, 'title').trim()) {
+        const title = str(body, 'title').trim()
+        if (title.length < 2) abort('Название услуги слишком короткое', 400)
+        const categoryId = str(body, 'categoryId')
+        if (!categoryId) abort('Выберите категорию', 400)
+        const categoryRows = (await sql`SELECT id FROM "Category" WHERE id = ${categoryId}`) as Array<{ id: string }>
+        if (!categoryRows[0]) abort('Категория не найдена', 404)
+        const durationMin = parseDurationMin(body, true) as number
+        const priceKopecks = parsePriceKopecks(body, true) as number
+        const sortOrder =
+          body.sortOrder === undefined || body.sortOrder === null || body.sortOrder === ''
+            ? await nextCatalogSortOrder(sql, 'service', categoryId)
+            : Number(body.sortOrder)
+        if (!Number.isFinite(sortOrder) || sortOrder < 0 || sortOrder > 999) abort('Проверьте порядок услуги', 400)
+        const componentsLiteral = pgTextArray(readComponentList(body.components))
+        await sql`
+          INSERT INTO "Service" (
+            id, "categoryId", title, "durationMin", "priceKopecks", components, description, "isActive", "sortOrder"
+          ) VALUES (
+            ${randomUUID()}, ${categoryId}, ${title}, ${durationMin}, ${priceKopecks},
+            ${componentsLiteral}::text[], ${str(body, 'description').trim() || null},
+            ${body.isActive === undefined ? true : Boolean(body.isActive)}, ${sortOrder}
+          )
+        `
+      }
+      json(res, 200, await listCatalogAdmin(sql))
       return
     }
 

@@ -153,6 +153,31 @@ export type AdminMastersResponse = {
   masters: MasterAdminDto[]
 }
 
+export type CategoryAdminDto = {
+  id: string
+  title: string
+  sortOrder: number
+  isActive: boolean
+  serviceCount: number
+}
+
+export type ServiceAdminDto = {
+  id: string
+  categoryId: string
+  title: string
+  durationMin: number
+  priceKopecks: number
+  components: string[]
+  description: string | null
+  isActive: boolean
+  sortOrder: number
+}
+
+export type AdminCatalogResponse = {
+  categories: CategoryAdminDto[]
+  services: ServiceAdminDto[]
+}
+
 export type ScheduleTemplateDto = {
   weekday: number
   startMinute: number

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
+  AdminCatalogResponse,
   AdminMastersResponse,
   AppointmentsResponse,
   CatalogResponse,
@@ -25,6 +26,7 @@ export const queryKeys = {
   myAppointments: ['appointments', 'my'] as const,
   manage: (params: Record<string, string | undefined>) => ['manage', params] as const,
   adminMasters: ['admin', 'masters'] as const,
+  adminCatalog: ['admin', 'catalog'] as const,
   schedule: (masterId: string, month: string) => ['admin', 'schedule', masterId, month] as const,
   stats: (from: string, to: string) => ['admin', 'stats', from, to] as const,
   clients: (query: string) => ['manage', 'clients', query] as const,
@@ -396,5 +398,81 @@ export function useStats(from: string, to: string) {
   return useQuery({
     queryKey: queryKeys.stats(from, to),
     queryFn: () => api.post<StatsResponse>('admin/stats', { from, to }),
+  })
+}
+
+export function useAdminCatalog() {
+  return useQuery({
+    queryKey: queryKeys.adminCatalog,
+    queryFn: () => api.post<AdminCatalogResponse>('admin/catalog'),
+  })
+}
+
+function useCatalogInvalidation() {
+  const client = useQueryClient()
+  return () => {
+    client.invalidateQueries({ queryKey: queryKeys.adminCatalog })
+    client.invalidateQueries({ queryKey: queryKeys.catalog })
+  }
+}
+
+type CategoryPayload = {
+  title: string
+  isActive?: boolean
+  sortOrder?: number
+}
+
+export function useSaveCategory() {
+  const invalidate = useCatalogInvalidation()
+  return useMutation({
+    mutationFn: (payload: CategoryPayload & { id?: string }) => {
+      const { id, ...rest } = payload
+      return id
+        ? api.patch<AdminCatalogResponse>(`admin/categories/${id}`, rest)
+        : api.post<AdminCatalogResponse>('admin/categories', rest)
+    },
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteCategory() {
+  const invalidate = useCatalogInvalidation()
+  return useMutation({
+    mutationFn: (categoryId: string) =>
+      api.post<AdminCatalogResponse>(`admin/categories/${categoryId}/delete`),
+    onSuccess: invalidate,
+  })
+}
+
+type ServicePayload = {
+  categoryId: string
+  title: string
+  durationMin: number
+  priceKopecks: number
+  components?: string[]
+  description?: string | null
+  isActive?: boolean
+  sortOrder?: number
+}
+
+export function useSaveService() {
+  const invalidate = useCatalogInvalidation()
+  return useMutation({
+    mutationFn: (payload: ServicePayload & { id?: string }) => {
+      const { id, ...rest } = payload
+      return id
+        ? api.patch<AdminCatalogResponse>(`admin/services/${id}`, rest)
+        : api.post<AdminCatalogResponse>('admin/services', rest)
+    },
+    onSuccess: invalidate,
+  })
+}
+
+export function useDeleteService() {
+  const invalidate = useCatalogInvalidation()
+  return useMutation({
+    mutationFn: (serviceId: string) =>
+      api.post<AdminCatalogResponse>(`admin/services/${serviceId}/delete`),
+    onSuccess: invalidate,
   })
 }

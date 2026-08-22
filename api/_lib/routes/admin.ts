@@ -1,6 +1,7 @@
-import { randomInt } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type {
+  AdminCatalogResponse,
   AdminMastersResponse,
   MasterStatsDto,
   ScheduleDayDto,
@@ -595,11 +596,231 @@ const settingsSchema = z.object({
   defaultWorkEndMinute: minuteField.optional(),
 })
 
+const categorySchema = z.object({
+  title: z.string().trim().min(2).max(80),
+  isActive: z.boolean().optional(),
+  sortOrder: z.number().int().min(0).max(999).optional(),
+})
+
+const serviceSchema = z.object({
+  categoryId: z.string().min(1),
+  title: z.string().trim().min(2).max(160),
+  durationMin: z.number().int().min(5).max(600),
+  priceKopecks: z.number().int().min(0).optional(),
+  price: z.number().min(0).optional(),
+  components: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
+  description: z.string().trim().max(2000).nullable().optional(),
+  isActive: z.boolean().optional(),
+  sortOrder: z.number().int().min(0).max(999).optional(),
+})
+
+function toPriceKopecks(data: { priceKopecks?: number; price?: number }, required: boolean): number | undefined {
+  if (data.priceKopecks !== undefined) return data.priceKopecks
+  if (data.price !== undefined) return Math.round(data.price * 100)
+  if (required) throw badRequest('Укажите цену')
+  return undefined
+}
+
+async function listCatalogAdmin(): Promise<AdminCatalogResponse> {
+  const [categories, services] = await Promise.all([
+    prisma.category.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { title: 'asc' }],
+      include: { _count: { select: { services: true } } },
+    }),
+    prisma.service.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { title: 'asc' }],
+    }),
+  ])
+
+  return {
+    categories: categories.map((category) => ({
+      id: category.id,
+      title: category.title,
+      sortOrder: category.sortOrder,
+      isActive: category.isActive,
+      serviceCount: category._count.services,
+    })),
+    services: services.map((service) => ({
+      id: service.id,
+      categoryId: service.categoryId,
+      title: service.title,
+      durationMin: service.durationMin,
+      priceKopecks: service.priceKopecks,
+      components: service.components,
+      description: service.description,
+      isActive: service.isActive,
+      sortOrder: service.sortOrder,
+    })),
+  }
+}
+
+async function nextCategorySortOrder(): Promise<number> {
+  const last = await prisma.category.aggregate({ _max: { sortOrder: true } })
+  return (last._max.sortOrder ?? 0) + 10
+}
+
+async function nextServiceSortOrder(categoryId: string): Promise<number> {
+  const last = await prisma.service.aggregate({
+    where: { categoryId },
+    _max: { sortOrder: true },
+  })
+  return (last._max.sortOrder ?? 0) + 10
+}
+
+async function handleCategories(ctx: RouteContext, segments: string[]): Promise<unknown> {
+  const [id, action] = segments
+
+  if (!id) {
+    if (ctx.method === 'GET') return listCatalogAdmin()
+    if (ctx.method === 'POST') {
+      const parsed = categorySchema.safeParse(readBody(ctx))
+      if (!parsed.success) {
+        throw badRequest(parsed.error.issues[0]?.message ?? 'Проверьте данные категории')
+      }
+      await prisma.category.create({
+        data: {
+          id: randomUUID(),
+          title: parsed.data.title,
+          isActive: parsed.data.isActive ?? true,
+          sortOrder: parsed.data.sortOrder ?? (await nextCategorySortOrder()),
+        },
+      })
+      return listCatalogAdmin()
+    }
+    requireMethod(ctx, 'GET', 'POST')
+  }
+
+  if (action === 'delete') {
+    requireMethod(ctx, 'POST', 'DELETE')
+    const category = await prisma.category.findUnique({ where: { id } })
+    if (!category) throw notFound('Категория не найдена')
+    await prisma.$transaction([
+      prisma.category.update({ where: { id }, data: { isActive: false } }),
+      prisma.service.updateMany({ where: { categoryId: id }, data: { isActive: false } }),
+    ])
+    return listCatalogAdmin()
+  }
+
+  if (!action) {
+    if (ctx.method === 'PATCH' || ctx.method === 'PUT') {
+      const parsed = categorySchema.partial().safeParse(readBody(ctx))
+      if (!parsed.success) throw badRequest('Проверьте данные категории')
+      await prisma.category.update({
+        where: { id },
+        data: {
+          ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+          ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+          ...(parsed.data.sortOrder !== undefined ? { sortOrder: parsed.data.sortOrder } : {}),
+        },
+      })
+      if (parsed.data.isActive === false) {
+        await prisma.service.updateMany({ where: { categoryId: id }, data: { isActive: false } })
+      }
+      return listCatalogAdmin()
+    }
+    if (ctx.method === 'DELETE') {
+      const category = await prisma.category.findUnique({ where: { id } })
+      if (!category) throw notFound('Категория не найдена')
+      await prisma.$transaction([
+        prisma.category.update({ where: { id }, data: { isActive: false } }),
+        prisma.service.updateMany({ where: { categoryId: id }, data: { isActive: false } }),
+      ])
+      return listCatalogAdmin()
+    }
+    requireMethod(ctx, 'PATCH', 'PUT', 'DELETE')
+  }
+
+  throw notFound('Неизвестный маршрут категорий')
+}
+
+async function handleServices(ctx: RouteContext, segments: string[]): Promise<unknown> {
+  const [id, action] = segments
+
+  if (!id) {
+    if (ctx.method === 'GET') return listCatalogAdmin()
+    if (ctx.method === 'POST') {
+      const parsed = serviceSchema.safeParse(readBody(ctx))
+      if (!parsed.success) {
+        throw badRequest(parsed.error.issues[0]?.message ?? 'Проверьте данные услуги')
+      }
+      const category = await prisma.category.findUnique({ where: { id: parsed.data.categoryId } })
+      if (!category) throw notFound('Категория не найдена')
+      await prisma.service.create({
+        data: {
+          id: randomUUID(),
+          categoryId: parsed.data.categoryId,
+          title: parsed.data.title,
+          durationMin: parsed.data.durationMin,
+          priceKopecks: toPriceKopecks(parsed.data, true) ?? 0,
+          components: parsed.data.components ?? [],
+          description: parsed.data.description ?? null,
+          isActive: parsed.data.isActive ?? true,
+          sortOrder: parsed.data.sortOrder ?? (await nextServiceSortOrder(parsed.data.categoryId)),
+        },
+      })
+      return listCatalogAdmin()
+    }
+    requireMethod(ctx, 'GET', 'POST')
+  }
+
+  if (action === 'delete') {
+    requireMethod(ctx, 'POST', 'DELETE')
+    const service = await prisma.service.findUnique({ where: { id } })
+    if (!service) throw notFound('Услуга не найдена')
+    await prisma.service.update({ where: { id }, data: { isActive: false } })
+    return listCatalogAdmin()
+  }
+
+  if (!action) {
+    if (ctx.method === 'PATCH' || ctx.method === 'PUT') {
+      const parsed = serviceSchema.partial().safeParse(readBody(ctx))
+      if (!parsed.success) throw badRequest('Проверьте данные услуги')
+      if (parsed.data.categoryId) {
+        const category = await prisma.category.findUnique({ where: { id: parsed.data.categoryId } })
+        if (!category) throw notFound('Категория не найдена')
+      }
+      const priceKopecks = toPriceKopecks(
+        { priceKopecks: parsed.data.priceKopecks, price: parsed.data.price },
+        false,
+      )
+      await prisma.service.update({
+        where: { id },
+        data: {
+          ...(parsed.data.categoryId !== undefined ? { categoryId: parsed.data.categoryId } : {}),
+          ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+          ...(parsed.data.durationMin !== undefined ? { durationMin: parsed.data.durationMin } : {}),
+          ...(priceKopecks !== undefined ? { priceKopecks } : {}),
+          ...(parsed.data.components !== undefined ? { components: parsed.data.components } : {}),
+          ...(parsed.data.description !== undefined ? { description: parsed.data.description } : {}),
+          ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+          ...(parsed.data.sortOrder !== undefined ? { sortOrder: parsed.data.sortOrder } : {}),
+        },
+      })
+      return listCatalogAdmin()
+    }
+    if (ctx.method === 'DELETE') {
+      const service = await prisma.service.findUnique({ where: { id } })
+      if (!service) throw notFound('Услуга не найдена')
+      await prisma.service.update({ where: { id }, data: { isActive: false } })
+      return listCatalogAdmin()
+    }
+    requireMethod(ctx, 'PATCH', 'PUT', 'DELETE')
+  }
+
+  throw notFound('Неизвестный маршрут услуг')
+}
+
 export async function handleAdmin(ctx: RouteContext, segments: string[]): Promise<unknown> {
   const auth = await resolveAuth(ctx)
   requireAdmin(auth)
   const [resource, ...rest] = segments
 
+  if (resource === 'catalog') {
+    requireMethod(ctx, 'GET', 'POST')
+    return listCatalogAdmin()
+  }
+  if (resource === 'categories') return handleCategories(ctx, rest)
+  if (resource === 'services') return handleServices(ctx, rest)
   if (resource === 'masters') return handleMasters(ctx, rest)
   if (resource === 'schedule') return handleSchedule(ctx, rest)
   if (resource === 'stats') {

@@ -27,7 +27,7 @@ type TextFieldProps = {
   onChange: (value: string) => void
   placeholder?: string
   type?: 'text' | 'tel' | 'url' | 'number'
-  inputMode?: 'text' | 'tel' | 'numeric'
+  inputMode?: 'text' | 'tel' | 'numeric' | 'decimal'
   error?: string
   maxLength?: number
 }
@@ -53,6 +53,31 @@ export function TextField({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         className="h-12 w-full rounded-card bg-card px-3.5 text-[16px] outline-none ring-1 ring-inset ring-line focus:ring-accent placeholder:text-ink-soft"
+      />
+      {error ? <span className="mt-1 block text-[13px] text-danger">{error}</span> : null}
+    </label>
+  )
+}
+
+type TextAreaProps = {
+  label?: string
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  rows?: number
+  error?: string
+}
+
+export function TextArea({ label, value, onChange, placeholder, rows = 4, error }: TextAreaProps) {
+  return (
+    <label className="block">
+      {label ? <span className="mb-1.5 block text-[13px] text-ink-muted">{label}</span> : null}
+      <textarea
+        value={value}
+        rows={rows}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder={placeholder}
+        className="w-full resize-none rounded-card bg-card px-3.5 py-3 text-[16px] outline-none ring-1 ring-inset ring-line focus:ring-accent placeholder:text-ink-soft"
       />
       {error ? <span className="mt-1 block text-[13px] text-danger">{error}</span> : null}
     </label>
