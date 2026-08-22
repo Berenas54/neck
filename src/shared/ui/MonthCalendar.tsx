@@ -15,8 +15,10 @@ type MonthCalendarProps = {
   onMonthChange: (month: string) => void
   selected: string | null
   onSelect: (dateKey: string) => void
-  /** Даты, в которых есть свободные окна. */
-  availableDates: Set<string>
+  /** Если задан — кликабельны только эти даты. Иначе доступен любой день месяца. */
+  availableDates?: Set<string>
+  /** Сегодняшняя дата салона — подсвечивается кольцом, если не выбрана. */
+  today?: string
   minDate?: string
   maxDate?: string
   loading?: boolean
@@ -34,6 +36,7 @@ export function MonthCalendar({
   selected,
   onSelect,
   availableDates,
+  today,
   minDate,
   maxDate,
   loading,
@@ -91,8 +94,9 @@ export function MonthCalendar({
         {cells.map((dateKey, index) => {
           if (!dateKey) return <span key={`empty-${index}`} />
           const day = Number(dateKey.slice(-2))
-          const isAvailable = availableDates.has(dateKey)
+          const isAvailable = !availableDates || availableDates.has(dateKey)
           const isSelected = selected === dateKey
+          const isToday = today === dateKey
           return (
             <button
               key={dateKey}
@@ -106,6 +110,7 @@ export function MonthCalendar({
                 'mx-auto flex h-9 w-9 items-center justify-center rounded-full text-[15px] transition-colors',
                 isSelected && 'bg-accent font-semibold text-white',
                 !isSelected && isAvailable && 'text-ink active:bg-chip',
+                !isSelected && isToday && isAvailable && 'font-semibold ring-1 ring-accent/50',
                 !isAvailable && 'text-ink-soft/60',
               )}
             >
